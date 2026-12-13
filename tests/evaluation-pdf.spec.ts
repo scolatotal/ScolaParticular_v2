@@ -1,6 +1,15 @@
 import { expect, test } from '@playwright/test';
 import { emptyDataset } from '../lib/entities';
 import { evaluationPdfDefinition } from '../lib/evaluation-pdf';
+import type { Content, Table } from 'pdfmake/interfaces';
+
+function tablesIn(content: Content | Content[]): Table[] {
+  return (Array.isArray(content) ? content : [content]).flatMap(node => {
+    if (typeof node !== 'object' || node === null) return [];
+    if ('table' in node && node.table) return [node.table];
+    return 'stack' in node && node.stack ? tablesIn(node.stack) : [];
+  });
+}
 
 test('report scopes students, year, trimester and section without extra personal data', () => {
   const data = emptyDataset();
@@ -49,4 +58,32 @@ test('all subject tables are exported with independent names and final grades', 
   for (const text of ['Materia: Matemáticas', 'Materia: Lingua Galega', 'Materia: Xeral', 'Exame UD1', 'Expresión oral']) expect(serialized).toContain(text);
   expect(serialized.match(/Cualificación final/g)).toHaveLength(3);
   expect(serialized).not.toContain('EXCLUDED');
+});
+
+test('grades are horizontal columns with the pupil and final grade in the same row', () => {
+  const data = emptyDataset();
+  data.students = [{ id: 'a', first_name: 'Alba', last_name: 'P.' }];
+  data.evaluation_gradebooks = [{ id: 'math', student_id: 'a', academic_year: '2026/27', period: '1º Trimestre', subject_name: 'Matemáticas', columns_json: JSON.stringify([{ id: 'ud1', name: 'Exame UD1', weight: 70, score: 8 }, { id: 'ud2', name: 'Exame UD2', weight: 30, score: 6 }]) }];
+  const doc = evaluationPdfDefinition(data, { studentIds: ['a'], period: '1º Trimestre', content: 'Cualificacións' });
+  const tables = tablesIn(doc.content);
+  expect(doc.pageOrientation).toBe('landscape');
+  expect(tables).toHaveLength(1);
+  expect(tables[0].body).toHaveLength(2);
+  expect(JSON.stringify(tables[0].body[0])).toContain('Exame UD1');
+  expect(JSON.stringify(tables[0].body[0])).toContain('Exame UD2');
+  expect(tables[0].body[1]).toHaveLength(4);
+  expect(JSON.stringify(tables[0].body[1])).toContain('Alba P.');
+  expect(evaluationPdfDefinition(data, { studentIds: ['a'], period: '1º Trimestre', content: 'Notas' }).pageOrientation).toBe('portrait');
+});
+
+test('wide tables preserve all 30 criteria in readable horizontal blocks', () => {
+  const data = emptyDataset();
+  data.students = [{ id: 'a', first_name: 'Alba', last_name: 'P.' }];
+  const columns = Array.from({ length: 30 }, (_, index) => ({ id: String(index), name: `Criterio ${index + 1}`, weight: 100 / 30, score: 8 }));
+  data.evaluation_gradebooks = [{ id: 'math', student_id: 'a', academic_year: '2026/27', period: '1º Trimestre', columns_json: JSON.stringify(columns) }];
+  const doc = evaluationPdfDefinition(data, { studentIds: ['a'], period: '1º Trimestre', content: 'Cualificacións' });
+  const tables = tablesIn(doc.content);
+  expect(tables).toHaveLength(4);
+  expect(tables.flatMap(table => table.body[0].slice(1, -1))).toHaveLength(30);
+  for (const table of tables) { expect(table.body).toHaveLength(2); expect(table.body[0].length).toBeLessThanOrEqual(10); }
 });

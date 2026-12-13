@@ -46,15 +46,29 @@ export function evaluationPdfDefinition(data: Dataset, options: EvaluationPdfOpt
       if (!columns) content.push({ text: 'Non se puido ler a táboa de cualificacións. Revisa os datos na aplicación.', style: 'empty' });
       else {
         const grade = finalGrade(columns);
-        const body: TableCell[][] = [
-          ['Criterio', 'Peso', 'Nota (0-10)'].map(text => ({ text, bold: true, fillColor: '#CAEDFB', color: '#005b9c' })),
-          ...columns.map(column => [column.name, `${numberLabel(column.weight)}%`, column.score === null ? 'Pendente' : numberLabel(column.score)]),
-          [{ text: 'Cualificación final', bold: true, fillColor: '#CAEDFB', colSpan: 2 }, {}, { text: grade === null ? 'Pendente' : numberLabel(grade), bold: true, fillColor: '#CAEDFB' }],
-        ];
-        content.push({ table: { headerRows: 1, widths: ['*', 65, 85], body }, layout: {
-          hLineColor: () => '#8bb7d7', vLineColor: () => '#8bb7d7', hLineWidth: () => 0.6, vLineWidth: () => 0.6,
-          paddingLeft: () => 9, paddingRight: () => 9, paddingTop: () => 8, paddingBottom: () => 8,
-        }, margin: [0, 4, 0, 10] });
+        // Keep readable column widths, even for the maximum of 30 criteria.
+        for (let start = 0; start < columns.length; start += 8) {
+          const band = columns.slice(start, start + 8);
+          const block: Content[] = [];
+          if (columns.length > 8) block.push({ text: `Columnas ${start + 1}-${start + band.length} de ${columns.length} · A cualificación final usa todas as columnas da materia.`, style: 'meta' });
+          const body: TableCell[][] = [
+            [
+              { text: 'Alumno/a', bold: true, fillColor: '#CAEDFB', color: '#005b9c' },
+              ...band.map(column => ({ text: [{ text: column.name, bold: true }, { text: `\n${numberLabel(column.weight)}%`, fontSize: 8 }], fillColor: '#CAEDFB', color: '#005b9c' })),
+              { text: 'Cualificación final', bold: true, fillColor: '#CAEDFB', color: '#005b9c' },
+            ],
+            [
+              { text: rowTitle('students', student), bold: true, alignment: 'left' },
+              ...band.map(column => ({ text: column.score === null ? '-' : numberLabel(column.score) })),
+              { text: grade === null ? 'Pendente' : numberLabel(grade), bold: true, fillColor: '#CAEDFB', color: '#005b9c' },
+            ],
+          ];
+          block.push({ table: { headerRows: 1, keepWithHeaderRows: 1, dontBreakRows: true, widths: [90, ...band.map(() => '*' as const), 75], body }, layout: {
+            hLineColor: () => '#8bb7d7', vLineColor: () => '#8bb7d7', hLineWidth: () => 0.6, vLineWidth: () => 0.6,
+            paddingLeft: () => 5, paddingRight: () => 5, paddingTop: () => 8, paddingBottom: () => 8,
+          }, fontSize: 9, alignment: 'center', margin: [0, 4, 0, 12] });
+          content.push({ stack: block, unbreakable: true });
+        }
         if (grade === null) content.push({ text: 'A cualificación final está pendente de completar as notas con peso.', style: 'empty' });
       }
       }
@@ -62,7 +76,7 @@ export function evaluationPdfDefinition(data: Dataset, options: EvaluationPdfOpt
   });
   return {
     info: { title: `Avaliación · ${options.period} · ${academicYear}`, author: 'Scola' },
-    pageSize: 'A4', pageMargins: [42, 70, 42, 48],
+    pageSize: 'A4', pageOrientation: options.content === 'Notas' ? 'portrait' : 'landscape', pageMargins: [42, 70, 42, 48],
     defaultStyle: { font: 'Roboto', fontSize: 10, color: '#243746' },
     header: { columns: [
       ...(logoDataUrl ? [{ image: logoDataUrl, width: 90, height: 28 }] : []),

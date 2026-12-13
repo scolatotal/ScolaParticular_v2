@@ -61,7 +61,7 @@ test('create for a whole group and edit scores for only one pupil', async ({ pag
   expect(groupCalls).toBe(1);
   expect(books.filter(b => b.subject_name === 'Matemáticas').map(b => String(b.student_id)).sort((a, b) => a.localeCompare(b))).toEqual([ids.alba, ids.brais]);
   await page.getByRole('button', { name: 'Editar táboa de Matemáticas' }).click();
-  await expect(page.getByText('Aplicar a todo o alumnado', { exact: false })).toHaveCount(0);
+  await expect(page.getByRole('checkbox', { name: /Aplicar a todo o alumnado/ })).not.toBeChecked();
   await page.locator('#grade-score-ud1').fill('8');
   await page.locator('#grade-score-presentation').fill('10');
   await page.getByRole('button', { name: 'Gardar', exact: true }).click();

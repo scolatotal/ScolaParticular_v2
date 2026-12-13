@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { defaultGradeColumns } from '../lib/gradebook';
 
 const baseURL = process.env.BASE_URL || 'http://localhost:3000';
 const userId = '11111111-1111-4111-8111-111111111111';
@@ -7,7 +8,7 @@ test.use({ channel: 'chrome' });
 
 test('trimester grades save in place and remain separate; initial notes are preserved', async ({ page }) => {
   // Isolated browser with synthetic records; every Supabase call is intercepted.
-  const books: Record<string, unknown>[] = [];
+  const books: Record<string, unknown>[] = [{ id: 'existing', student_id: studentId, academic_year: '2026/27', period: '1º Trimestre', subject_name: 'Xeral', columns_json: JSON.stringify(defaultGradeColumns()) }];
   await page.addInitScript(({ userId }) => {
     const body = btoa(JSON.stringify({ sub: userId, exp: Math.floor(Date.now() / 1000) + 3600, role: 'authenticated' }));
     localStorage.setItem('sb-hoyxaxfbmqzhxuhdxndu-auth-token', JSON.stringify({
@@ -67,7 +68,7 @@ test('trimester grades save in place and remain separate; initial notes are pres
   await page.reload();
   await expect(page.getByRole('columnheader', { name: 'Traballo' })).toBeVisible();
   await page.getByRole('tab', { name: '2º Trimestre' }).click();
-  await expect(page.locator('.gradebook-final')).toHaveText('Pendente');
+  await expect(page.locator('.gradebook-final')).toHaveCount(0);
   await page.getByRole('tab', { name: '1º Trimestre' }).click();
   await expect(page.locator('.gradebook-final')).toHaveText('8');
   await expect(page.getByText('Rúbricas de avaliación')).toHaveCount(0);

@@ -21,7 +21,7 @@ export function StudentGradebook({ student, period, academicYear }: { student: D
   return <section className="evaluation-section gradebook">
     <div className="panel-heading"><div className="evaluation-section-heading"><Calculator size={19} aria-hidden="true" /><div><h3>Cualificacións</h3><p>Notas de 0 a 10 · ponderación independente para cada materia.</p></div></div>
       <Button variant="outline" onClick={() => setEditing({ creating: true })}><Plus size={16} />Crear materia</Button></div>
-    <div className="gradebook-subjects">{(rows.length ? rows : [undefined]).map(row => <SubjectTable key={row?.id || 'default'} student={student} period={period} row={row} onEdit={() => setEditing({ row, creating: false })} />)}</div>
+    <div className="gradebook-subjects">{rows.length ? rows.map(row => <SubjectTable key={row.id} student={student} period={period} row={row} onEdit={() => setEditing({ row, creating: false })} />) : <p className="gradebook-help">Aínda non hai materias neste trimestre. Preme «Crear materia» para engadir unha táboa.</p>}</div>
     {editing && <GradebookEditor student={student} period={period} academicYear={academicYear} row={editing.row} creating={editing.creating} initial={editing.row ? readGradeColumns(textValue(editing.row, 'columns_json'))! : defaultGradeColumns()} onClose={() => setEditing(null)} />}
   </section>;
 }
@@ -47,14 +47,29 @@ function SubjectTable({ student, period, row, onEdit }: { student: DataRow; peri
 function GradebookEditor({ student, period, academicYear, row, creating, initial, onClose }: { student: DataRow; period: string; academicYear: string; row?: DataRow; creating: boolean; initial: GradeColumn[]; onClose: () => void }) {
   const { data, save, reload, notice } = useApp();
   const [applyToGroup, setApplyToGroup] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const group = data.groups.find(item => item.id === student.group_id);
   const groupStudents = data.students.filter(item => group && item.group_id === group.id);
   const [subject, setSubject] = useState(() => creating ? '' : gradebookSubject(row));
   const [columns, setColumns] = useState(() => initial.map(c => ({ ...c })));
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState('');
+  const matchingTables = data.evaluation_gradebooks.filter(item => item.academic_year === academicYear && item.period === period && normalizedSubject(gradebookSubject(item)) === normalizedSubject(gradebookSubject(row)) && (group ? groupStudents.some(pupil => pupil.id === item.student_id) : item.student_id === student.id));
   const total = columns.reduce((sum, c) => sum + c.weight, 0);
   const update = (id: string, patch: Partial<GradeColumn>) => setColumns(items => items.map(c => c.id === id ? { ...c, ...patch } : c));
+  if (confirmDelete && row) return <Modal title="Eliminar táboa de cualificacións?" description={group ? `Eliminarase a materia «${gradebookSubject(row)}» de todo o alumnado do grupo ${group.name}, no ${period} do curso ${academicYear}.` : `Eliminarase a materia «${gradebookSubject(row)}» deste alumno/a, no ${period}.`} onClose={() => { if (!busy) setConfirmDelete(false); }}>
+    <p className="error-box">Eliminaranse {matchingTables.length} táboas coas súas cualificacións. Esta acción non se pode desfacer.</p>
+    {failure && <p role="alert" className="error-box">{failure}</p>}
+    <div className="form-actions"><Button variant="outline" disabled={busy} onClick={() => setConfirmDelete(false)}>Cancelar eliminación</Button><Button variant="destructive" disabled={busy} onClick={async () => {
+      setBusy(true); setFailure('');
+      try {
+        const { data: count, error } = await supabase().rpc('delete_group_gradebook_subject', { p_gradebook_id: row.id });
+        if (error) throw error;
+        if (typeof count !== 'number' || count < 1) throw new Error('No rows deleted');
+        await reload(); notice(`${count} táboas de cualificacións eliminadas.`); onClose();
+      } catch (error) { setFailure(errorMessage(error)); setBusy(false); }
+    }}>{busy ? 'Eliminando…' : group ? 'Eliminar para todo o grupo' : 'Confirmar eliminación'}</Button></div>
+  </Modal>;
   return <Modal title={creating ? 'Crear materia' : 'Editar cualificacións'} description={`${period} · ${rowTitle('students', student)}. Os pesos deben sumar o 100%.`} onClose={() => { if (!busy) onClose(); }}>
     <form onSubmit={async event => {
       event.preventDefault();
@@ -77,22 +92,29 @@ function GradebookEditor({ student, period, academicYear, row, creating, initial
           if (typeof count !== 'number' || count < 1) throw new Error('No rows created');
           await reload();
           notice(`Materia creada para ${count} alumnos/as do grupo.`);
+        } else if (applyToGroup && row) {
+          const { data: count, error } = await supabase().rpc('update_group_gradebook_subject', {
+            p_gradebook_id: row.id, p_subject_name: subject.trim(), p_columns_json: JSON.stringify(parsed.data),
+          });
+          if (error) throw error;
+          if (typeof count !== 'number' || count < 1) throw new Error('No rows updated');
+          await reload(); notice(`Materia actualizada para ${count} alumnos/as do grupo.`);
         } else {
           await save('evaluation_gradebooks', { student_id: student.id, academic_year: academicYear, period, subject_name: subject.trim(), columns_json: JSON.stringify(parsed.data) }, row?.id);
         }
         onClose();
       } catch (error) {
-        const duplicateGroup = creating && applyToGroup && (error as { code?: string }).code === '23505';
+        const duplicateGroup = applyToGroup && (error as { code?: string }).code === '23505';
         setFailure(duplicateGroup ? 'Xa existe esta materia nalgún alumno/a do grupo. Non se creou nin modificou ningunha táboa.' : errorMessage(error)); setBusy(false);
       }
     }}>
       <fieldset disabled={busy} className="gradebook-fields">
         <legend className="sr-only">Columnas, pesos e notas</legend>
         <label className="gradebook-subject-field" htmlFor="grade-subject-name">Nome da materia<Input id="grade-subject-name" required maxLength={100} value={subject} onChange={event => setSubject(event.target.value)} placeholder="Por exemplo, Matemáticas" /></label>
-        {creating && <div className="gradebook-group-option">
+        <div className="gradebook-group-option">
           <label className="check-label"><input type="checkbox" checked={applyToGroup} disabled={!group} onChange={event => setApplyToGroup(event.target.checked)} />Aplicar a todo o alumnado do grupo{group ? ` ${group.name} (${groupStudents.length})` : ''}</label>
-          <p className="gradebook-help">{group ? 'Copiaranse as columnas e os pesos neste trimestre. Cada alumno/a terá as súas propias notas, inicialmente baleiras. As táboas existentes non se sobrescriben.' : 'Asigna primeiro o alumno/a a un grupo para poder aplicar a materia ao grupo.'}</p>
-        </div>}
+          <p className="gradebook-help">{!group ? 'Asigna primeiro o alumno/a a un grupo para poder aplicar a materia ao grupo.' : creating ? 'Copiaranse as columnas e os pesos neste trimestre. Cada alumno/a terá as súas propias notas, inicialmente baleiras. As táboas existentes non se sobrescriben.' : 'Actualizaranse o nome, as columnas e os pesos desta materia para todo o grupo, neste trimestre. Conservaranse as notas individuais das columnas que se manteñan. As novas comezarán baleiras; as que elimines perderán as súas notas.'}</p>
+        </div>
         <p className="gradebook-help">Columnas de avaliación e ponderación</p>
         {columns.map((c, i) => <div className="gradebook-column" key={c.id}>
           <label htmlFor={`grade-name-${c.id}`}>Columna {i + 1}<Input id={`grade-name-${c.id}`} required maxLength={100} value={c.name} onChange={e => update(c.id, { name: e.target.value })} /></label>
@@ -104,7 +126,8 @@ function GradebookEditor({ student, period, academicYear, row, creating, initial
       </fieldset>
       <p className="gradebook-help" aria-live="polite">Peso total: {Number.isFinite(total) ? numberLabel(total) : '—'}% · Cualificación final: {finalGrade(columns) === null ? 'Pendente' : numberLabel(finalGrade(columns)!)}</p>
       {failure && <p role="alert" className="error-box">{failure}</p>}
-      <div className="form-actions"><Button type="button" variant="outline" disabled={busy} onClick={onClose}>Cancelar</Button><Button type="submit" disabled={busy}>{busy ? 'Gardando…' : 'Gardar'}</Button></div>
+      {!creating && <p className="gradebook-help">Ao eliminar columnas tamén se retirarán as notas desas columnas.</p>}
+      <div className="form-actions">{row && <Button type="button" variant="destructive" disabled={busy} onClick={() => { setFailure(''); setConfirmDelete(true); }}>Eliminar táboa</Button>}<Button type="button" variant="outline" disabled={busy} onClick={onClose}>Cancelar</Button><Button type="submit" disabled={busy}>{busy ? 'Gardando…' : 'Gardar'}</Button></div>
     </form>
   </Modal>;
 }
