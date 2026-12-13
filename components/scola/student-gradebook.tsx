@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input';
 import { defaultGradeColumns, finalGrade, gradeColumnsSchema, gradebookSubject, normalizedSubject, readGradeColumns, type GradeColumn } from '@/lib/gradebook';
 import { rowTitle, textValue, type DataRow } from '@/lib/entities';
 import { errorMessage } from '@/lib/validation';
+import { supabase } from '@/lib/supabase';
 import { useApp } from './provider';
 import { Modal } from './editor';
 
@@ -44,7 +45,10 @@ function SubjectTable({ student, period, row, onEdit }: { student: DataRow; peri
 }
 
 function GradebookEditor({ student, period, academicYear, row, creating, initial, onClose }: { student: DataRow; period: string; academicYear: string; row?: DataRow; creating: boolean; initial: GradeColumn[]; onClose: () => void }) {
-  const { data, save } = useApp();
+  const { data, save, reload, notice } = useApp();
+  const [applyToGroup, setApplyToGroup] = useState(false);
+  const group = data.groups.find(item => item.id === student.group_id);
+  const groupStudents = data.students.filter(item => group && item.group_id === group.id);
   const [subject, setSubject] = useState(() => creating ? '' : gradebookSubject(row));
   const [columns, setColumns] = useState(() => initial.map(c => ({ ...c })));
   const [busy, setBusy] = useState(false);
@@ -57,17 +61,38 @@ function GradebookEditor({ student, period, academicYear, row, creating, initial
       if (!subject.trim() || subject.trim().length > 100) { setFailure('Indica o nome da materia (máximo 100 caracteres).'); return; }
       const duplicate = data.evaluation_gradebooks.some(item => item.id !== row?.id && item.student_id === student.id && item.academic_year === academicYear && item.period === period && normalizedSubject(gradebookSubject(item)) === normalizedSubject(subject));
       if (duplicate) { setFailure('Xa existe unha táboa desta materia neste trimestre. Edita a táboa existente ou escolle outro nome.'); return; }
+      if (creating && applyToGroup && data.evaluation_gradebooks.some(item => groupStudents.some(pupil => pupil.id === item.student_id) && item.academic_year === academicYear && item.period === period && normalizedSubject(gradebookSubject(item)) === normalizedSubject(subject))) {
+        setFailure('Xa existe esta materia nalgún alumno/a do grupo. Non se modificaron as táboas existentes. Escolle outro nome ou créaa só para este alumno/a.'); return;
+      }
       const parsed = gradeColumnsSchema.safeParse(columns);
       if (!parsed.success) { setFailure('Revisa os nomes, as notas (0–10) e os pesos: deben sumar o 100%.'); return; }
       setBusy(true); setFailure('');
       try {
-        await save('evaluation_gradebooks', { student_id: student.id, academic_year: academicYear, period, subject_name: subject.trim(), columns_json: JSON.stringify(parsed.data) }, row?.id);
+        if (creating && applyToGroup) {
+          const { data: count, error } = await supabase().rpc('create_group_gradebook_subject', {
+            p_source_student_id: student.id, p_academic_year: academicYear, p_period: period,
+            p_subject_name: subject.trim(), p_columns_json: JSON.stringify(parsed.data),
+          });
+          if (error) throw error;
+          if (typeof count !== 'number' || count < 1) throw new Error('No rows created');
+          await reload();
+          notice(`Materia creada para ${count} alumnos/as do grupo.`);
+        } else {
+          await save('evaluation_gradebooks', { student_id: student.id, academic_year: academicYear, period, subject_name: subject.trim(), columns_json: JSON.stringify(parsed.data) }, row?.id);
+        }
         onClose();
-      } catch (error) { setFailure(errorMessage(error)); setBusy(false); }
+      } catch (error) {
+        const duplicateGroup = creating && applyToGroup && (error as { code?: string }).code === '23505';
+        setFailure(duplicateGroup ? 'Xa existe esta materia nalgún alumno/a do grupo. Non se creou nin modificou ningunha táboa.' : errorMessage(error)); setBusy(false);
+      }
     }}>
       <fieldset disabled={busy} className="gradebook-fields">
         <legend className="sr-only">Columnas, pesos e notas</legend>
         <label className="gradebook-subject-field" htmlFor="grade-subject-name">Nome da materia<Input id="grade-subject-name" required maxLength={100} value={subject} onChange={event => setSubject(event.target.value)} placeholder="Por exemplo, Matemáticas" /></label>
+        {creating && <div className="gradebook-group-option">
+          <label className="check-label"><input type="checkbox" checked={applyToGroup} disabled={!group} onChange={event => setApplyToGroup(event.target.checked)} />Aplicar a todo o alumnado do grupo{group ? ` ${group.name} (${groupStudents.length})` : ''}</label>
+          <p className="gradebook-help">{group ? 'Copiaranse as columnas e os pesos neste trimestre. Cada alumno/a terá as súas propias notas, inicialmente baleiras. As táboas existentes non se sobrescriben.' : 'Asigna primeiro o alumno/a a un grupo para poder aplicar a materia ao grupo.'}</p>
+        </div>}
         <p className="gradebook-help">Columnas de avaliación e ponderación</p>
         {columns.map((c, i) => <div className="gradebook-column" key={c.id}>
           <label htmlFor={`grade-name-${c.id}`}>Columna {i + 1}<Input id={`grade-name-${c.id}`} required maxLength={100} value={c.name} onChange={e => update(c.id, { name: e.target.value })} /></label>
