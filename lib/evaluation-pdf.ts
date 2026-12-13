@@ -1,0 +1,92 @@
+import type { Content, TableCell, TDocumentDefinitions } from 'pdfmake/interfaces';
+import { parseRichText } from '@/components/scola/rich-text';
+import { dateLabel, today } from './dates';
+import { rowTitle, textValue, type Dataset } from './entities';
+import { finalGrade, readGradeColumns } from './gradebook';
+
+export const exportPeriods = ['1º Trimestre', '2º Trimestre', '3º Trimestre'] as const;
+export const exportContents = ['Notas', 'Cualificacións', 'Notas e Cualificacións'] as const;
+export type EvaluationPdfOptions = {
+  studentIds: string[];
+  period: (typeof exportPeriods)[number];
+  content: (typeof exportContents)[number];
+};
+const numberLabel = (value: number) => value.toLocaleString('gl', { maximumFractionDigits: 2 });
+
+export function evaluationPdfDefinition(data: Dataset, options: EvaluationPdfOptions): TDocumentDefinitions {
+  const academicYear = textValue(data.profiles[0], 'academic_year') || '2026/27';
+  const ids = new Set(options.studentIds);
+  const students = data.students.filter(student => ids.has(student.id))
+    .sort((a, b) => rowTitle('students', a).localeCompare(rowTitle('students', b), 'gl'));
+  if (!students.length) throw new Error('Selecciona polo menos un alumno/a.');
+  const content: Content[] = [];
+  students.forEach((student, index) => {
+    content.push({ text: rowTitle('students', student), style: 'student', ...(index ? { pageBreak: 'before' as const } : {}) });
+    const group = data.groups.find(item => item.id === student.group_id);
+    content.push({ text: [textValue(group, 'name'), `Curso ${academicYear}`, options.period].filter(Boolean).join(' · '), style: 'meta' });
+    const inPeriod = (row: Dataset['evaluation_entries'][number]) => row.student_id === student.id && row.academic_year === academicYear && row.period === options.period;
+    if (options.content !== 'Cualificacións') {
+      content.push({ text: 'Notas', style: 'section', headlineLevel: 1 });
+      const entries = data.evaluation_entries.filter(inPeriod).sort((a, b) => textValue(a, 'assessment_date').localeCompare(textValue(b, 'assessment_date')) || textValue(a, 'created_at').localeCompare(textValue(b, 'created_at')));
+      if (!entries.length) content.push({ text: 'Sen notas rexistradas neste trimestre.', style: 'empty' });
+      for (const entry of entries) {
+        content.push({ text: textValue(entry, 'topic'), bold: true, fontSize: 11, margin: [0, 10, 0, 3], headlineLevel: 1 });
+        content.push({ text: dateLabel(textValue(entry, 'assessment_date')), style: 'meta' });
+        const runs = parseRichText(entry.notes).runs;
+        content.push({ text: runs.length ? runs.map(run => ({ text: run.text, bold: Boolean(run.bold), italics: Boolean(run.italic), ...(run.underline ? { decoration: 'underline' as const } : {}) })) : 'Sen observacións.', margin: [0, 2, 0, 12], lineHeight: 1.3 });
+      }
+    }
+    if (options.content !== 'Notas') {
+      content.push({ text: 'Cualificacións', style: 'section', headlineLevel: 1 });
+      const gradebook = data.evaluation_gradebooks.find(inPeriod);
+      const columns = gradebook ? readGradeColumns(textValue(gradebook, 'columns_json')) : null;
+      if (!gradebook) content.push({ text: 'Sen cualificacións gardadas neste trimestre.', style: 'empty' });
+      else if (!columns) content.push({ text: 'Non se puido ler a táboa de cualificacións. Revisa os datos na aplicación.', style: 'empty' });
+      else {
+        const grade = finalGrade(columns);
+        const body: TableCell[][] = [
+          ['Criterio', 'Peso', 'Nota (0-10)'].map(text => ({ text, bold: true, fillColor: '#CAEDFB', color: '#005b9c' })),
+          ...columns.map(column => [column.name, `${numberLabel(column.weight)}%`, column.score === null ? 'Pendente' : numberLabel(column.score)]),
+          [{ text: 'Cualificación final', bold: true, fillColor: '#CAEDFB', colSpan: 2 }, {}, { text: grade === null ? 'Pendente' : numberLabel(grade), bold: true, fillColor: '#CAEDFB' }],
+        ];
+        content.push({ table: { headerRows: 1, widths: ['*', 65, 85], body }, layout: {
+          hLineColor: () => '#8bb7d7', vLineColor: () => '#8bb7d7', hLineWidth: () => 0.6, vLineWidth: () => 0.6,
+          paddingLeft: () => 9, paddingRight: () => 9, paddingTop: () => 8, paddingBottom: () => 8,
+        }, margin: [0, 4, 0, 10] });
+        if (grade === null) content.push({ text: 'A cualificación final está pendente de completar as notas con peso.', style: 'empty' });
+      }
+    }
+  });
+  return {
+    info: { title: `Avaliación · ${options.period} · ${academicYear}`, author: 'Scola' },
+    pageSize: 'A4', pageMargins: [42, 70, 42, 48],
+    defaultStyle: { font: 'Roboto', fontSize: 10, color: '#243746' },
+    header: { text: 'SCOLA  |  Informe de avaliación', color: '#0070c0', bold: true, fontSize: 12, margin: [42, 28, 42, 0] },
+    footer: (page, pages) => ({ columns: [
+      { text: `Xerado o ${dateLabel(today())}`, alignment: 'left' },
+      { text: `${page} / ${pages}`, alignment: 'right' },
+    ], margin: [42, 16, 42, 0], fontSize: 8, color: '#566574' }),
+    styles: { student: { fontSize: 20, bold: true, color: '#0070c0', margin: [0, 0, 0, 6] }, meta: { fontSize: 9, color: '#566574', margin: [0, 0, 0, 8] }, section: { fontSize: 14, color: '#0070c0', bold: true, margin: [0, 18, 0, 8] }, empty: { color: '#566574', margin: [0, 5, 0, 12] } },
+    content,
+    pageBreakBefore: (node, following) => node.headlineLevel === 1 && following.length === 0,
+  };
+}
+
+export async function downloadEvaluationPdf(data: Dataset, options: EvaluationPdfOptions) {
+  const [pdfModule, fontModule] = await Promise.all([import('pdfmake/build/pdfmake'), import('pdfmake/build/vfs_fonts')]);
+  const pdfMake = pdfModule.default;
+  // pdfmake 0.2.20 exports the VFS map directly; the legacy type package wraps it.
+  const fonts = fontModule.default as unknown as Record<string, string>;
+  const pdf = pdfMake.createPdf(evaluationPdfDefinition(data, options), undefined, undefined, fonts);
+  const blob = await new Promise<Blob>((resolve, reject) => {
+    try { pdf.getBlob(resolve); } catch (error) { reject(error); }
+  });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `scola-avaliacion-${options.period.slice(0, 1)}T-${today()}.pdf`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}

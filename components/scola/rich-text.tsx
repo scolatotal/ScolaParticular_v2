@@ -38,7 +38,7 @@ const plainDocument = (value: string): RichTextDocument => ({
   runs: value ? [{ text: value }] : [],
 });
 
-function parseRichText(value: Value | undefined): RichTextDocument {
+export function parseRichText(value: Value | undefined): RichTextDocument {
   const stored = String(value ?? '');
   if (!stored.startsWith(richTextPrefix)) return plainDocument(stored);
 

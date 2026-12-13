@@ -1,4 +1,9 @@
 .gradebook { min-width: 0; }
+.evaluation-export-fields { border: 0; padding: 0; margin: 0 0 20px; min-width: 0; }
+.evaluation-export-fields legend { font-weight: 600; margin-bottom: 12px; }
+.evaluation-export-fields > .check-label { margin-bottom: 10px; }
+.evaluation-export-students { max-height: 220px; overflow-y: auto; padding: 12px; border: 1px dashed #8bb7d7; border-radius: 8px; display: grid; gap: 12px; }
+.evaluation-export-period { display: grid; gap: 8px; margin-top: 16px; }
 .gradebook-scroll { overflow-x: auto; border: 1px dashed #8bb7d7; border-radius: 8px; }
 .gradebook-table { width: 100%; border-collapse: collapse; text-align: center; }
 .gradebook-table th, .gradebook-table td { min-width: 108px; padding: 14px 12px; border-right: 1px dashed #8bb7d7; border-bottom: 1px dashed #8bb7d7; }
