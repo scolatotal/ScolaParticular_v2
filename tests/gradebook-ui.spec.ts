@@ -3,6 +3,7 @@ import { expect, test } from '@playwright/test';
 const baseURL = process.env.BASE_URL || 'http://localhost:3000';
 const userId = '11111111-1111-4111-8111-111111111111';
 const studentId = '22222222-2222-4222-8222-222222222222';
+test.use({ channel: 'chrome' });
 
 test('trimester grades save in place and remain separate; initial notes are preserved', async ({ page }) => {
   // Isolated browser with synthetic records; every Supabase call is intercepted.
@@ -22,6 +23,12 @@ test('trimester grades save in place and remain separate; initial notes are pres
       const row = { ...route.request().postDataJSON(), id: crypto.randomUUID() }; books.push(row);
       return route.fulfill({ json: [row] });
     }
+    if (table === 'evaluation_gradebooks' && route.request().method() === 'PATCH') {
+      const id = url.searchParams.get('id')?.replace('eq.', '');
+      const row = books.find(book => book.id === id)!;
+      Object.assign(row, route.request().postDataJSON());
+      return route.fulfill({ json: [row] });
+    }
     const fixtures: Record<string, unknown[]> = {
       profiles: [{ id: userId, academic_year: '2026/27', first_name: 'Proba' }],
       students: [{ id: studentId, first_name: 'Alumno', last_name: 'P.', group_id: 'group' }],
@@ -38,6 +45,23 @@ test('trimester grades save in place and remain separate; initial notes are pres
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.getByRole('tab', { name: '1º Trimestre' })).toHaveAttribute('aria-selected', 'true');
   await expect(page.locator('.gradebook-final')).toHaveText('8');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole('button', { name: 'Editar táboa' }).click();
+  await page.getByRole('button', { name: 'Eliminar columna Exames: UD4', exact: true }).click();
+  await page.locator('#grade-weight-ud1').fill('35');
+  await page.getByRole('button', { name: 'Engadir columna' }).click();
+  const addedColumn = page.locator('.gradebook-column').last();
+  await addedColumn.getByLabel('Columna 6').fill('Traballo');
+  await addedColumn.getByLabel('Nota (0–10)').fill('5');
+  await expect(page.getByRole('dialog')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await page.getByRole('button', { name: 'Gardar', exact: true }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByRole('columnheader', { name: 'Exames: UD4' })).toHaveCount(0);
+  await expect(page.getByRole('columnheader', { name: 'Traballo' })).toBeVisible();
+  await expect(page.locator('.gradebook-final')).toHaveText('8');
+  await page.reload();
+  await expect(page.getByRole('columnheader', { name: 'Traballo' })).toBeVisible();
   await page.getByRole('tab', { name: '2º Trimestre' }).click();
   await expect(page.locator('.gradebook-final')).toHaveText('Pendente');
   await page.getByRole('tab', { name: '1º Trimestre' }).click();
@@ -56,6 +80,10 @@ test('PWA manifest, service worker and offline fallback are available', async ({
   expect(manifest.icons.map((icon: { sizes: string }) => icon.sizes)).toEqual(['192x192', '512x512']);
   await page.evaluate(async () => { await navigator.serviceWorker.ready; });
   await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);
+  const client = await context.newCDPSession(page);
+  const installability = await client.send('Page.getInstallabilityErrors');
+  // Playwright's isolated context is incognito; installation itself is disabled there.
+  expect(installability.installabilityErrors.filter(error => error.errorId !== 'in-incognito')).toEqual([]);
   await context.setOffline(true);
   await page.goto(`${baseURL}/dashboard`);
   await expect(page.getByRole('heading', { name: 'Estás sen conexión' })).toBeVisible();
