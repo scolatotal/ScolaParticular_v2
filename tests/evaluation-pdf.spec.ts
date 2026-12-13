@@ -34,3 +34,19 @@ test('multiple students start separate pages and missing grades are explicit', (
   expect(JSON.stringify(report)).toContain('Sen cualificacións gardadas neste trimestre.');
   expect(() => evaluationPdfDefinition(data, { studentIds: [], period: '1º Trimestre', content: 'Notas' })).toThrow();
 });
+
+test('all subject tables are exported with independent names and final grades', () => {
+  const data = emptyDataset();
+  data.students = [{ id: 'a', first_name: 'Alba', last_name: 'P.' }];
+  const base = { student_id: 'a', academic_year: '2026/27', period: '1º Trimestre' };
+  data.evaluation_gradebooks = [
+    { ...base, id: 'math', subject_name: 'Matemáticas', columns_json: JSON.stringify([{ id: 'a', name: 'Exame UD1', weight: 100, score: 8 }]) },
+    { ...base, id: 'language', subject_name: 'Lingua Galega', columns_json: JSON.stringify([{ id: 'b', name: 'Expresión oral', weight: 100, score: 6 }]) },
+    { ...base, id: 'legacy', columns_json: JSON.stringify([{ id: 'c', name: 'Observación xeral', weight: 100, score: 7 }]) },
+    { ...base, id: 'other', period: '2º Trimestre', subject_name: 'EXCLUDED', columns_json: '[]' },
+  ];
+  const serialized = JSON.stringify(evaluationPdfDefinition(data, { studentIds: ['a'], period: '1º Trimestre', content: 'Cualificacións' }));
+  for (const text of ['Materia: Matemáticas', 'Materia: Lingua Galega', 'Materia: Xeral', 'Exame UD1', 'Expresión oral']) expect(serialized).toContain(text);
+  expect(serialized.match(/Cualificación final/g)).toHaveLength(3);
+  expect(serialized).not.toContain('EXCLUDED');
+});

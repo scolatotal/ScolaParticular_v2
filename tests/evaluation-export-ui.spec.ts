@@ -20,7 +20,10 @@ test('select multiple students, export a full PDF and keep other content out', a
       students: [{ id: 'alba', first_name: 'Alba', last_name: 'P.', group_id: 'group' }, { id: 'brais', first_name: 'Brais', last_name: 'R.', group_id: 'group' }, { id: 'excluded', first_name: 'NON-INCLUIR', last_name: 'N.' }],
       groups: [{ id: 'group', name: '4ºB' }],
       evaluation_entries: [{ id: 'long', student_id: 'alba', academic_year: '2026/27', period: '1º Trimestre', topic: 'Seguimento da aprendizaxe', notes: `SCOLA_RICH_TEXT_V1:${JSON.stringify({ version: 1, runs: [{ text: 'Observación en negra. ', bold: true }, { text: 'Texto en cursiva. ', italic: true }, { text: 'Texto subliñado.\n', underline: true }, { text: 'Progresa na comprensión lectora e no cálculo.\n'.repeat(90) + 'FIN DAS OBSERVACIÓNS COMPLETAS' }] })}`, assessment_date: '2026-12-01' }],
-      evaluation_gradebooks: [{ id: 'book', student_id: 'alba', academic_year: '2026/27', period: '1º Trimestre', columns_json: JSON.stringify(Array.from({ length: 10 }, (_, i) => ({ id: String(i), name: `Criterio personalizado ${i + 1}`, weight: 10, score: 8 }))) }],
+      evaluation_gradebooks: [
+        { id: 'book', subject_name: 'Matemáticas', student_id: 'alba', academic_year: '2026/27', period: '1º Trimestre', columns_json: JSON.stringify(Array.from({ length: 10 }, (_, i) => ({ id: String(i), name: `Criterio personalizado ${i + 1}`, weight: 10, score: 8 }))) },
+        { id: 'language', subject_name: 'Lingua Galega', student_id: 'alba', academic_year: '2026/27', period: '1º Trimestre', columns_json: JSON.stringify([{ id: 'oral', name: 'Expresión oral', weight: 100, score: 6 }]) },
+      ],
     };
     return route.fulfill({ json: fixtures[table || ''] || [] });
   });

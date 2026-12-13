@@ -2,7 +2,7 @@ import type { Content, TableCell, TDocumentDefinitions } from 'pdfmake/interface
 import { parseRichText } from '@/components/scola/rich-text';
 import { dateLabel, today } from './dates';
 import { rowTitle, textValue, type Dataset } from './entities';
-import { finalGrade, readGradeColumns } from './gradebook';
+import { finalGrade, gradebookSubject, readGradeColumns } from './gradebook';
 
 export const exportPeriods = ['1º Trimestre', '2º Trimestre', '3º Trimestre'] as const;
 export const exportContents = ['Notas', 'Cualificacións', 'Notas e Cualificacións'] as const;
@@ -38,10 +38,12 @@ export function evaluationPdfDefinition(data: Dataset, options: EvaluationPdfOpt
     }
     if (options.content !== 'Notas') {
       content.push({ text: 'Cualificacións', style: 'section', headlineLevel: 1 });
-      const gradebook = data.evaluation_gradebooks.find(inPeriod);
-      const columns = gradebook ? readGradeColumns(textValue(gradebook, 'columns_json')) : null;
-      if (!gradebook) content.push({ text: 'Sen cualificacións gardadas neste trimestre.', style: 'empty' });
-      else if (!columns) content.push({ text: 'Non se puido ler a táboa de cualificacións. Revisa os datos na aplicación.', style: 'empty' });
+      const gradebooks = data.evaluation_gradebooks.filter(inPeriod).sort((a, b) => gradebookSubject(a).localeCompare(gradebookSubject(b), 'gl'));
+      if (!gradebooks.length) content.push({ text: 'Sen cualificacións gardadas neste trimestre.', style: 'empty' });
+      for (const gradebook of gradebooks) {
+      content.push({ text: `Materia: ${gradebookSubject(gradebook)}`, bold: true, fontSize: 12, color: '#0070c0', margin: [0, 12, 0, 6], headlineLevel: 1 });
+      const columns = readGradeColumns(textValue(gradebook, 'columns_json'));
+      if (!columns) content.push({ text: 'Non se puido ler a táboa de cualificacións. Revisa os datos na aplicación.', style: 'empty' });
       else {
         const grade = finalGrade(columns);
         const body: TableCell[][] = [
@@ -54,6 +56,7 @@ export function evaluationPdfDefinition(data: Dataset, options: EvaluationPdfOpt
           paddingLeft: () => 9, paddingRight: () => 9, paddingTop: () => 8, paddingBottom: () => 8,
         }, margin: [0, 4, 0, 10] });
         if (grade === null) content.push({ text: 'A cualificación final está pendente de completar as notas con peso.', style: 'empty' });
+      }
       }
     }
   });

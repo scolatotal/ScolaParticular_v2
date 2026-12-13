@@ -1,4 +1,8 @@
 import { z } from 'zod';
+import { textValue, type DataRow } from './entities';
+
+export const gradebookSubject = (row?: DataRow) => textValue(row, 'subject_name').trim() || 'Xeral';
+export const normalizedSubject = (name: string) => name.trim().toLocaleLowerCase('gl');
 
 export const gradeColumnsSchema = z.array(z.object({
   id: z.string().min(1),
