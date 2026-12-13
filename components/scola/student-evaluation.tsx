@@ -1,7 +1,8 @@
 'use client';
 
 import { useState } from 'react';
-import { BookOpenCheck, ClipboardCheck } from 'lucide-react';
+import { BookOpenCheck, ClipboardCheck, Plus } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 import { today } from '@/lib/dates';
 import type { DataRow } from '@/lib/entities';
 import { textValue } from '@/lib/entities';
@@ -33,7 +34,7 @@ function rememberEvaluationPeriod(period: EvaluationPeriod) {
 }
 
 export function StudentEvaluation({ student }: { student: DataRow }) {
-  const { data } = useApp();
+  const { data, edit } = useApp();
   const [period, setPeriod] = useState<EvaluationPeriod>(initialEvaluationPeriod);
   const academicYear = textValue(data.profiles[0], 'academic_year') || '2026/27';
   const matchesPeriod = (row: DataRow) =>
@@ -93,13 +94,16 @@ export function StudentEvaluation({ student }: { student: DataRow }) {
         className="evaluation-columns evaluation-columns-single"
         role="tabpanel"
       >
-        <div className="evaluation-section">
+        <div className={`evaluation-section ${isTrimester ? 'evaluation-notes-compact' : ''}`}>
+          <div className={isTrimester ? 'evaluation-notes-toolbar' : ''}>
           <div className="evaluation-section-heading">
             <ClipboardCheck size={19} aria-hidden="true" />
             <div>
               <h3>{isTrimester ? 'Notas' : 'Notas e cualificacións'}</h3>
-              <p>Rexistra o asunto, a data e as notas ou observacións.</p>
+              {!isTrimester && <p>Rexistra o asunto, a data e as notas ou observacións.</p>}
             </div>
+          </div>
+          {isTrimester && <Button variant="outline" onClick={() => edit('evaluation_entries', undefined, defaults)}><Plus size={16} />Engadir nota</Button>}
           </div>
           <Collection
             compact
@@ -107,6 +111,7 @@ export function StudentEvaluation({ student }: { student: DataRow }) {
             rows={entries}
             defaults={defaults}
             hideFilters
+            hideCreate={isTrimester}
           />
         </div>
 

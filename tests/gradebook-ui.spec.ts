@@ -39,6 +39,10 @@ test('trimester grades save in place and remain separate; initial notes are pres
     return route.fulfill({ json: fixtures[table || ''] || [] });
   });
   await page.goto(`${baseURL}/alumnado/${studentId}?pestana=Avaliación&avaliacion=1º%20Trimestre`);
+  await expect(page.locator('.gradebook .evaluation-section-heading > svg')).toBeVisible();
+  await expect(page.locator('.evaluation-notes-compact')).toBeVisible();
+  expect((await page.locator('.evaluation-notes-compact').boundingBox())!.height).toBeLessThan(160);
+  await page.locator('.evaluation-notebook').screenshot({ path: 'outputs/evaluation-layout.png' });
   await page.getByRole('button', { name: 'Editar táboa' }).click();
   for (const id of ['ud1', 'ud2', 'ud3', 'ud4', 'presentation', 'behaviour']) await page.locator(`#grade-score-${id}`).fill('8');
   await page.getByRole('button', { name: 'Gardar', exact: true }).click();

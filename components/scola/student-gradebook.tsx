@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { Calculator } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { defaultGradeColumns, finalGrade, gradeColumnsSchema, readGradeColumns, type GradeColumn } from '@/lib/gradebook';
@@ -18,7 +19,7 @@ export function StudentGradebook({ student, period, academicYear }: { student: D
   const columns = row ? readGradeColumns(textValue(row, 'columns_json')) : defaultGradeColumns();
   const grade = columns ? finalGrade(columns) : null;
   return <section className="evaluation-section gradebook">
-    <div className="panel-heading"><div><h3>Cualificacións</h3><p>Notas de 0 a 10 · media ponderada segundo o peso de cada columna.</p></div>
+    <div className="panel-heading"><div className="evaluation-section-heading"><Calculator size={19} aria-hidden="true" /><div><h3>Cualificacións</h3><p>Notas de 0 a 10 · media ponderada segundo o peso de cada columna.</p></div></div>
       <Button variant="outline" disabled={!columns} onClick={() => setEditing(true)}>Editar táboa</Button></div>
     {columns ? <>
       <div className="gradebook-scroll"><table className="gradebook-table">

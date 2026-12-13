@@ -13,7 +13,7 @@ export type EvaluationPdfOptions = {
 };
 const numberLabel = (value: number) => value.toLocaleString('gl', { maximumFractionDigits: 2 });
 
-export function evaluationPdfDefinition(data: Dataset, options: EvaluationPdfOptions): TDocumentDefinitions {
+export function evaluationPdfDefinition(data: Dataset, options: EvaluationPdfOptions, logoDataUrl?: string): TDocumentDefinitions {
   const academicYear = textValue(data.profiles[0], 'academic_year') || '2026/27';
   const ids = new Set(options.studentIds);
   const students = data.students.filter(student => ids.has(student.id))
@@ -61,7 +61,10 @@ export function evaluationPdfDefinition(data: Dataset, options: EvaluationPdfOpt
     info: { title: `Avaliación · ${options.period} · ${academicYear}`, author: 'Scola' },
     pageSize: 'A4', pageMargins: [42, 70, 42, 48],
     defaultStyle: { font: 'Roboto', fontSize: 10, color: '#243746' },
-    header: { text: 'SCOLA  |  Informe de avaliación', color: '#0070c0', bold: true, fontSize: 12, margin: [42, 28, 42, 0] },
+    header: { columns: [
+      ...(logoDataUrl ? [{ image: logoDataUrl, width: 90, height: 28 }] : []),
+      { text: 'Informe de avaliación', color: '#0070c0', bold: true, fontSize: 12, margin: [12, 6, 0, 0] },
+    ], margin: [42, 24, 42, 0] },
     footer: (page, pages) => ({ columns: [
       { text: `Xerado o ${dateLabel(today())}`, alignment: 'left' },
       { text: `${page} / ${pages}`, alignment: 'right' },
@@ -73,11 +76,11 @@ export function evaluationPdfDefinition(data: Dataset, options: EvaluationPdfOpt
 }
 
 export async function downloadEvaluationPdf(data: Dataset, options: EvaluationPdfOptions) {
-  const [pdfModule, fontModule] = await Promise.all([import('pdfmake/build/pdfmake'), import('pdfmake/build/vfs_fonts')]);
+  const [pdfModule, fontModule, logoDataUrl] = await Promise.all([import('pdfmake/build/pdfmake'), import('pdfmake/build/vfs_fonts'), loadPdfLogo()]);
   const pdfMake = pdfModule.default;
   // pdfmake 0.2.20 exports the VFS map directly; the legacy type package wraps it.
   const fonts = fontModule.default as unknown as Record<string, string>;
-  const pdf = pdfMake.createPdf(evaluationPdfDefinition(data, options), undefined, undefined, fonts);
+  const pdf = pdfMake.createPdf(evaluationPdfDefinition(data, options, logoDataUrl), undefined, undefined, fonts);
   const blob = await new Promise<Blob>((resolve, reject) => {
     try { pdf.getBlob(resolve); } catch (error) { reject(error); }
   });
@@ -89,4 +92,19 @@ export async function downloadEvaluationPdf(data: Dataset, options: EvaluationPd
   link.click();
   link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+
+async function loadPdfLogo(): Promise<string> {
+  const response = await fetch(process.env.NEXT_PUBLIC_SCOLA_LOGO_PATH || '/logo-scola.png');
+  if (!response.ok) throw new Error('Non se puido cargar o logo.');
+  const blob = await response.blob();
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') resolve(reader.result);
+      else reject(new Error('Formato do logo non válido.'));
+    };
+    reader.onerror = () => reject(new Error('Non se puido ler o logo.'));
+    reader.readAsDataURL(blob);
+  });
 }

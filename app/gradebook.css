@@ -1,4 +1,13 @@
 .gradebook { min-width: 0; }
+.evaluation-notes-compact { padding: 12px 16px; }
+.evaluation-notes-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.evaluation-notes-toolbar .evaluation-section-heading { margin-bottom: 0; align-items: center; }
+.evaluation-notes-compact .related-section { margin-top: 10px; }
+.evaluation-notes-compact .empty { padding: 8px 0; border: 0; text-align: left; }
+.evaluation-notes-compact .empty-icon, .evaluation-notes-compact .empty p { display: none; }
+.evaluation-notes-compact .empty h3 { margin: 0; font-size: 13px; font-weight: 400; }
+.evaluation-notes-compact .record-card { padding: 12px; }
+.evaluation-notes-compact .record-list { gap: 8px; }
 .evaluation-export-fields { border: 0; padding: 0; margin: 0 0 20px; min-width: 0; }
 .evaluation-export-fields legend { font-weight: 600; margin-bottom: 12px; }
 .evaluation-export-fields > .check-label { margin-bottom: 10px; }
@@ -7,6 +16,8 @@
 .gradebook-scroll { overflow-x: auto; border: 1px dashed #8bb7d7; border-radius: 8px; }
 .gradebook-table { width: 100%; border-collapse: collapse; text-align: center; }
 .gradebook-table th, .gradebook-table td { min-width: 108px; padding: 14px 12px; border-right: 1px dashed #8bb7d7; border-bottom: 1px dashed #8bb7d7; }
+.gradebook-table tbody tr:last-child > * { border-bottom: 0; }
+.gradebook-table tr > :last-child { border-right: 0; }
 .gradebook-table thead { background: #caedfb; }
 .gradebook-table th small { display: block; margin-top: 5px; font-weight: 400; }
 .gradebook-table tbody th { text-align: left; min-width: 150px; }
