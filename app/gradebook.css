@@ -1,0 +1,16 @@
+.gradebook { min-width: 0; }
+.gradebook-scroll { overflow-x: auto; border: 1px dashed #8bb7d7; border-radius: 8px; }
+.gradebook-table { width: 100%; border-collapse: collapse; text-align: center; }
+.gradebook-table th, .gradebook-table td { min-width: 108px; padding: 14px 12px; border-right: 1px dashed #8bb7d7; border-bottom: 1px dashed #8bb7d7; }
+.gradebook-table thead { background: #caedfb; }
+.gradebook-table th small { display: block; margin-top: 5px; font-weight: 400; }
+.gradebook-table tbody th { text-align: left; min-width: 150px; }
+.gradebook-table .gradebook-final { background: #caedfb; font-weight: 700; color: #005b9c; }
+.gradebook-help { margin-top: 14px; color: #566574; font-size: .9rem; }
+.gradebook-fields { border: 0; padding: 0; margin: 0; min-width: 0; }
+.gradebook-column { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr) auto; gap: 12px; align-items: end; padding: 14px 0; border-bottom: 1px dashed #8bb7d7; margin-bottom: 12px; }
+.gradebook-column label { display: grid; gap: 6px; min-width: 0; font-size: .85rem; }
+.gradebook-column input { width: 100%; min-width: 0; }
+.pwa-install { position: fixed; bottom: 20px; right: 20px; z-index: 45; display: flex; gap: 8px; padding: 8px; border: 1px dashed #8bb7d7; border-radius: 10px; background: white; box-shadow: 0 4px 20px #0002; }
+.pwa-install > button:last-child { padding: 0 10px; cursor: pointer; }
+@media(max-width: 600px) { .gradebook-column { grid-template-columns: 1fr 1fr; } .gradebook-column label:first-child { grid-column: 1 / -1; } .gradebook-column > button { grid-column: 1 / -1; } .gradebook .panel-heading { align-items: start; flex-wrap: wrap; gap: 12px; } }

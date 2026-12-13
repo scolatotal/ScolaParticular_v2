@@ -7,6 +7,7 @@ import type { DataRow } from '@/lib/entities';
 import { textValue } from '@/lib/entities';
 import { Collection } from './shared';
 import { useApp } from './provider';
+import { StudentGradebook } from './student-gradebook';
 
 const periods = [
   { value: 'Avaliación Inicial', label: 'Avaliación Inicial' },
@@ -46,8 +47,7 @@ export function StudentEvaluation({ student }: { student: DataRow }) {
     assessment_date: today(),
   };
   const entries = data.evaluation_entries.filter(matchesPeriod);
-  const rubrics = data.evaluation_rubrics.filter(matchesPeriod);
-  const showRubrics = period !== 'Avaliación Inicial';
+  const isTrimester = period !== 'Avaliación Inicial';
 
   return (
     <section className="evaluation-notebook" aria-labelledby="evaluation-title">
@@ -60,15 +60,14 @@ export function StudentEvaluation({ student }: { student: DataRow }) {
             <h2 id="evaluation-title">Caderno de avaliación</h2>
             <p>
               Curso {academicYear} ·{' '}
-              {showRubrics
-                ? 'organiza notas, evidencias e rúbricas por período.'
+              {isTrimester
+                ? 'rexistra observacións e cualificacións por trimestre.'
                 : 'rexistra as notas e observacións da avaliación inicial.'}
             </p>
           </div>
         </div>
         <span className="evaluation-count">
           {entries.length} notas
-          {showRubrics && ` · ${rubrics.length} rúbricas`}
         </span>
       </div>
 
@@ -91,14 +90,14 @@ export function StudentEvaluation({ student }: { student: DataRow }) {
       </div>
 
       <div
-        className={`evaluation-columns ${showRubrics ? '' : 'evaluation-columns-single'}`}
+        className="evaluation-columns evaluation-columns-single"
         role="tabpanel"
       >
         <div className="evaluation-section">
           <div className="evaluation-section-heading">
             <ClipboardCheck size={19} aria-hidden="true" />
             <div>
-              <h3>Notas e cualificacións</h3>
+              <h3>{isTrimester ? 'Notas' : 'Notas e cualificacións'}</h3>
               <p>Rexistra o asunto, a data e as notas ou observacións.</p>
             </div>
           </div>
@@ -111,24 +110,7 @@ export function StudentEvaluation({ student }: { student: DataRow }) {
           />
         </div>
 
-        {showRubrics && (
-          <div className="evaluation-section">
-            <div className="evaluation-section-heading">
-              <BookOpenCheck size={19} aria-hidden="true" />
-              <div>
-                <h3>Rúbricas de avaliación</h3>
-                <p>Define criterios e niveis de desempeño para os diferentes temas.</p>
-              </div>
-            </div>
-            <Collection
-              compact
-              table="evaluation_rubrics"
-              rows={rubrics}
-              defaults={defaults}
-              hideFilters
-            />
-          </div>
-        )}
+        {isTrimester && <StudentGradebook key={`${student.id}-${academicYear}-${period}`} student={student} academicYear={academicYear} period={period} />}
       </div>
     </section>
   );

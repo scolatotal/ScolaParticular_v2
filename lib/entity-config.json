@@ -976,6 +976,17 @@
       }
     ]
   },
+  "evaluation_gradebooks": {
+    "label": "Cualificacións",
+    "singular": "Caderno de cualificacións",
+    "titleField": "period",
+    "fields": [
+      { "name": "student_id", "label": "Alumno/a", "kind": "reference", "ref": "students", "required": true, "hidden": true },
+      { "name": "academic_year", "label": "Curso académico", "kind": "text", "required": true, "hidden": true },
+      { "name": "period", "label": "Trimestre", "kind": "text", "required": true, "hidden": true },
+      { "name": "columns_json", "label": "Cualificacións", "kind": "textarea", "hidden": true }
+    ]
+  },
   "evaluation_rubrics": {
     "label": "Rúbricas de avaliación",
     "singular": "Rúbrica",
