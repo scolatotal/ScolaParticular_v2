@@ -2,6 +2,8 @@ import { expect, test } from '@playwright/test';
 import { emptyDataset } from '../lib/entities';
 import { evaluationPdfDefinition } from '../lib/evaluation-pdf';
 import type { Content, Table } from 'pdfmake/interfaces';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { defaultGradeColumns } from '../lib/gradebook';
 
 function tablesIn(content: Content | Content[]): Table[] {
   return (Array.isArray(content) ? content : [content]).flatMap(node => {
@@ -86,4 +88,28 @@ test('wide tables preserve all 30 criteria in readable horizontal blocks', () =>
   expect(tables).toHaveLength(4);
   expect(tables.flatMap(table => table.body[0].slice(1, -1))).toHaveLength(30);
   for (const table of tables) { expect(table.body).toHaveLength(2); expect(table.body[0].length).toBeLessThanOrEqual(10); }
+});
+
+test('four subject reports keep the pupil and compact grade heading together', async () => {
+  const data = emptyDataset();
+  data.students = [{ id: 'a', first_name: 'Alba', last_name: 'P.', group_id: 'group' }];
+  data.groups = [{ id: 'group', name: '4ºB' }];
+  data.evaluation_gradebooks = ['Lingua Galega', 'Lingua Castelá', 'Matemáticas', 'Coñecemento do Medio'].map((subject, index) => ({
+    id: String(index), student_id: 'a', academic_year: '2026/27', period: '1º Trimestre', subject_name: subject,
+    columns_json: JSON.stringify(defaultGradeColumns().map(column => ({ ...column, score: 8 }))),
+  }));
+  data.evaluation_entries = [{ id: 'long', student_id: 'a', academic_year: '2026/27', period: '1º Trimestre', topic: 'Seguimento', notes: 'Observación completa do alumno.\n'.repeat(90) + 'FIN DAS OBSERVACIÓNS COMPLETAS', assessment_date: '2026-12-01' }];
+  const [{ default: pdfMake }, { default: fonts }, { readFile }] = await Promise.all([import('pdfmake/build/pdfmake.js'), import('pdfmake/build/vfs_fonts.js'), import('node:fs/promises')]);
+  const logo = `data:image/png;base64,${(await readFile('public/logo-scola.png')).toString('base64')}`;
+  await mkdir('outputs/pdf', { recursive: true });
+  for (const content of ['Cualificacións', 'Notas e Cualificacións'] as const) {
+    const doc = evaluationPdfDefinition(data, { studentIds: ['a'], period: '1º Trimestre', content }, logo);
+    expect(tablesIn(doc.content)).toHaveLength(4);
+    const nodes = Array.isArray(doc.content) ? doc.content : [doc.content];
+    const grades = nodes.find(node => typeof node === 'object' && node !== null && 'stack' in node && JSON.stringify(node).includes('Cualificacións'));
+    expect(grades).toMatchObject({ unbreakable: true, stack: [{ text: [{ text: 'Alba P.' }, { text: '   Cualificacións', fontSize: 10 }] }, expect.anything(), ...Array.from({ length: 4 }, () => expect.anything())] });
+    const pdf = pdfMake.createPdf(doc, undefined, undefined, fonts as unknown as Record<string, string>);
+    const buffer = await new Promise<Uint8Array>(resolve => pdf.getBuffer(resolve));
+    await writeFile(`outputs/pdf/four-subjects-${content === 'Cualificacións' ? 'grades' : 'combined'}.pdf`, buffer);
+  }
 });
