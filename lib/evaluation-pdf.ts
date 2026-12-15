@@ -3,6 +3,7 @@ import { parseRichText } from '@/components/scola/rich-text';
 import { dateLabel, today } from './dates';
 import { rowTitle, textValue, type Dataset } from './entities';
 import { finalGrade, gradebookSubject, readGradeColumns } from './gradebook';
+import { downloadPdfReport } from './pdf-report';
 
 export const exportPeriods = ['1º Trimestre', '2º Trimestre', '3º Trimestre'] as const;
 export const exportContents = ['Notas', 'Cualificacións', 'Notas e Cualificacións'] as const;
@@ -105,35 +106,5 @@ export function evaluationPdfDefinition(data: Dataset, options: EvaluationPdfOpt
 }
 
 export async function downloadEvaluationPdf(data: Dataset, options: EvaluationPdfOptions) {
-  const [pdfModule, fontModule, logoDataUrl] = await Promise.all([import('pdfmake/build/pdfmake'), import('pdfmake/build/vfs_fonts'), loadPdfLogo()]);
-  const pdfMake = pdfModule.default;
-  // pdfmake 0.2.20 exports the VFS map directly; the legacy type package wraps it.
-  const fonts = fontModule.default as unknown as Record<string, string>;
-  const pdf = pdfMake.createPdf(evaluationPdfDefinition(data, options, logoDataUrl), undefined, undefined, fonts);
-  const blob = await new Promise<Blob>((resolve, reject) => {
-    try { pdf.getBlob(resolve); } catch (error) { reject(error); }
-  });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = `scola-avaliacion-${options.period.slice(0, 1)}T-${today()}.pdf`;
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 60000);
-}
-
-async function loadPdfLogo(): Promise<string> {
-  const response = await fetch(process.env.NEXT_PUBLIC_SCOLA_LOGO_PATH || '/logo-scola.png');
-  if (!response.ok) throw new Error('Non se puido cargar o logo.');
-  const blob = await response.blob();
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') resolve(reader.result);
-      else reject(new Error('Formato do logo non válido.'));
-    };
-    reader.onerror = () => reject(new Error('Non se puido ler o logo.'));
-    reader.readAsDataURL(blob);
-  });
+  return downloadPdfReport(logo => evaluationPdfDefinition(data, options, logo), `scola-avaliacion-${options.period.slice(0, 1)}T-${today()}.pdf`);
 }
