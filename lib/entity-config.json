@@ -542,11 +542,18 @@
         "options": [
           "Presente",
           "Falta",
-          "Retraso",
+          "Parcial",
           "Xustificada"
         ],
         "default": "Presente",
         "required": true
+      },
+      {
+        "name": "partial_slots_json",
+        "label": "Tramos de ausencia",
+        "kind": "textarea",
+        "default": "[]",
+        "hidden": true
       },
       {
         "name": "notes",

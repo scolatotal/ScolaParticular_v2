@@ -49,7 +49,7 @@ function AttendanceExportDialog({ onClose }: { onClose: () => void }) {
         <legend>Período</legend>
         <label htmlFor="attendance-export-start">Dende<Input id="attendance-export-start" type="date" required value={range.startsOn} onChange={event => setRange({ ...range, startsOn: event.target.value })} /></label>
         <label htmlFor="attendance-export-end">Ata<Input id="attendance-export-end" type="date" required value={range.endsOn} onChange={event => setRange({ ...range, endsOn: event.target.value })} /></label>
-        <p className="gradebook-help">Só se inclúen as faltas xustificadas e sen xustificar rexistradas neste período.</p>
+        <p className="gradebook-help">Inclúense as faltas xustificadas, sen xustificar e parciais rexistradas neste período, cos seus tramos.</p>
       </fieldset>
       {failure && <p role="alert" className="error-box">{failure}</p>}
       <div className="form-actions"><Button type="button" variant="outline" disabled={busy} onClick={onClose}>Cancelar</Button><Button type="submit" disabled={busy}>{busy ? 'Xerando PDF…' : 'Xerar PDF'}</Button></div>

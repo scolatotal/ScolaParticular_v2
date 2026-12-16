@@ -34,6 +34,21 @@ test('selection, empty reports and invalid date ranges are handled explicitly', 
   expect(defaultAttendanceRange('', '2027-02-01')).toEqual({ startsOn: '2026-09-01', endsOn: '2027-08-31' });
 });
 
+test('partial absences retain their own count and interval detail without becoming full-day absences', async () => {
+  const data = attendanceData();
+  data.attendance.push({ id: 'partial', student_id: 'alba', date: '2026-12-16', status: 'Parcial', partial_slots_json: '[{"start":"09:15","end":"10:05"},{"start":"12:10","end":"12:35"}]' });
+  const doc = attendancePdfDefinition(data, options);
+  const tables = tablesIn(doc.content);
+  expect(tables[0].body[1]).toEqual(['1', '2', '1', '4'].map(text => expect.objectContaining({ text })));
+  expect(JSON.stringify(tables[1])).toContain('Parcial: 09:15 - 10:05, 12:10 - 12:35');
+  const [{ default: pdfMake }, { default: fonts }] = await Promise.all([import('pdfmake/build/pdfmake.js'), import('pdfmake/build/vfs_fonts.js')]);
+  const logo = `data:image/png;base64,${(await readFile('public/logo-scola.png')).toString('base64')}`;
+  const pdf = pdfMake.createPdf(attendancePdfDefinition(data, options, logo), undefined, undefined, fonts as unknown as Record<string, string>);
+  const buffer = await new Promise<Uint8Array>(resolve => pdf.getBuffer(resolve));
+  await mkdir('outputs/pdf', { recursive: true });
+  await writeFile('outputs/pdf/attendance-partial.pdf', buffer);
+});
+
 test('render a long absence list and a pupil without absences for visual review', async () => {
   const data = attendanceData();
   data.attendance = Array.from({ length: 75 }, (_, index) => ({ id: String(index), student_id: 'alba', date: new Date(Date.UTC(2026, 8, index + 1)).toISOString().slice(0, 10), status: index % 2 ? 'Falta' : 'Xustificada' }));

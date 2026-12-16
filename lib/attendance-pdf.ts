@@ -3,6 +3,7 @@ import { isValid, parseISO } from 'date-fns';
 import { dateLabel, today } from './dates';
 import { rowTitle, textValue, type Dataset } from './entities';
 import { downloadPdfReport } from './pdf-report';
+import { attendanceSlotsLabel } from './attendance';
 
 export type AttendancePdfOptions = { studentIds: string[]; startsOn: string; endsOn: string };
 
@@ -26,14 +27,16 @@ export function attendancePdfDefinition(data: Dataset, options: AttendancePdfOpt
   const content: Content[] = [];
   for (const [index, student] of students.entries()) {
     const group = data.groups.find(item => item.id === student.group_id);
-    const absences = data.attendance.filter(row => row.student_id === student.id && (row.status === 'Falta' || row.status === 'Xustificada') && textValue(row, 'date') >= options.startsOn && textValue(row, 'date') <= options.endsOn)
+    const absences = data.attendance.filter(row => row.student_id === student.id && (row.status === 'Falta' || row.status === 'Xustificada' || row.status === 'Parcial') && textValue(row, 'date') >= options.startsOn && textValue(row, 'date') <= options.endsOn)
       .sort((a, b) => textValue(a, 'date').localeCompare(textValue(b, 'date')));
     const justified = absences.filter(row => row.status === 'Xustificada').length;
+    const unjustified = absences.filter(row => row.status === 'Falta').length;
+    const partial = absences.filter(row => row.status === 'Parcial').length;
     content.push({ text: [{ text: rowTitle('students', student), fontSize: 16, bold: true }, { text: '   Faltas de asistencia', fontSize: 10 }], color: '#0070c0', margin: [0, 0, 0, 4], ...(index ? { pageBreak: 'before' as const } : {}) });
     content.push({ text: [textValue(group, 'name'), `${dateLabel(options.startsOn)} - ${dateLabel(options.endsOn)}`].filter(Boolean).join(' · '), fontSize: 9, color: '#566574', margin: [0, 0, 0, 12] });
-    content.push({ table: { widths: ['*', '*', '*'], body: [
-      ['Faltas xustificadas', 'Faltas sen xustificar', 'Total de faltas'].map(text => ({ text, bold: true, color: '#005b9c', fillColor: '#CAEDFB' })),
-      [justified, absences.length - justified, absences.length].map(value => ({ text: String(value), bold: true, fontSize: 14 })),
+    content.push({ table: { widths: Array.from({length: partial ? 4 : 3}, () => '*'), body: [
+      ['Faltas xustificadas', 'Faltas sen xustificar', ...(partial ? ['Faltas parciais'] : []), 'Total de faltas'].map(text => ({ text, bold: true, color: '#005b9c', fillColor: '#CAEDFB' })),
+      [justified, unjustified, ...(partial ? [partial] : []), absences.length].map(value => ({ text: String(value), bold: true, fontSize: 14 })),
     ] }, layout: { hLineColor: () => '#8bb7d7', vLineColor: () => '#8bb7d7', hLineWidth: () => 0.6, vLineWidth: () => 0.6, paddingTop: () => 7, paddingBottom: () => 7 }, alignment: 'center', margin: [0, 0, 0, 14] });
     if (!absences.length) {
       content.push({ text: 'Sen faltas de asistencia rexistradas no período seleccionado.', color: '#566574', margin: [0, 4, 0, 0] });
@@ -41,7 +44,7 @@ export function attendancePdfDefinition(data: Dataset, options: AttendancePdfOpt
     }
     content.push({ table: { headerRows: 1, keepWithHeaderRows: 1, dontBreakRows: true, widths: ['*', '*'], body: [
       ['Data da falta', 'Estado'].map(text => ({ text, bold: true, fillColor: '#CAEDFB', color: '#005b9c' })),
-      ...absences.map(row => [dateLabel(textValue(row, 'date'), "EEEE, d 'de' MMMM 'de' yyyy"), row.status === 'Xustificada' ? 'Xustificada' : 'Sen xustificar']),
+      ...absences.map(row => [dateLabel(textValue(row, 'date'), "EEEE, d 'de' MMMM 'de' yyyy"), row.status === 'Parcial' ? `Parcial: ${attendanceSlotsLabel(row) || 'Sen tramos indicados'}` : row.status === 'Xustificada' ? 'Xustificada' : 'Sen xustificar']),
     ] }, layout: { hLineColor: () => '#8bb7d7', vLineColor: () => '#8bb7d7', hLineWidth: () => 0.6, vLineWidth: () => 0.6, paddingLeft: () => 7, paddingRight: () => 7, paddingTop: () => 5, paddingBottom: () => 5 } });
   }
   return {

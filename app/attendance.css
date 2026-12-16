@@ -1,0 +1,10 @@
+.partial-attendance-slots { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; }
+.partial-attendance-slots .check-label { border: 1px dashed #8bb7d7; border-radius: 8px; padding: 12px; margin: 0; cursor: pointer; }
+.partial-attendance-slots .check-label:hover, .partial-attendance-slots .check-label:has(input:checked) { background: #CAEDFB; border-color: #0070c0; }
+.partial-attendance-slots .check-label > span { display: grid; gap: 3px; }
+.partial-attendance-slots input { accent-color: #0070c0; }
+.partial-attendance-summary { grid-column: 1 / -1; flex-basis: 100%; color: #566574; overflow-wrap: anywhere; }
+.attendance-mark-parcial { color: #956300; }
+.attendance-row:has(.partial-attendance-summary) { flex-wrap: wrap; }
+.attendance-mark-parcial > span { white-space: normal; overflow-wrap: anywhere; }
+@media (max-width: 480px) { .partial-attendance-slots { grid-template-columns: 1fr; } }

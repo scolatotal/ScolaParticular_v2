@@ -1,0 +1,97 @@
+import { expect, test } from '@playwright/test';
+import { attendanceData, attendanceTestUser as userId } from './fixtures/attendance-data';
+import type { DataRow } from '../lib/entities';
+import { mkdir } from 'node:fs/promises';
+
+test.use({ channel: 'chrome', actionTimeout: 15000, navigationTimeout: 30000 });
+const baseURL = process.env.BASE_URL || 'http://localhost:3002';
+
+test('choose multiple timetable intervals, cancel safely, persist and edit from the pupil history', async ({ page }) => {
+  test.setTimeout(150000);
+  await page.clock.setFixedTime(new Date('2026-12-16T10:00:00Z'));
+  await page.addInitScript(({ userId }) => {
+    const body = btoa(JSON.stringify({ sub: userId, exp: Math.floor(Date.now() / 1000) + 3600, role: 'authenticated' }));
+    localStorage.setItem('sb-hoyxaxfbmqzhxuhdxndu-auth-token', JSON.stringify({ access_token: `eyJhbGciOiJIUzI1NiJ9.${body}.synthetic`, refresh_token: 'synthetic', expires_at: Math.floor(Date.now() / 1000) + 3600, user: { id: userId, email: 'test@example.invalid', user_metadata: {}, app_metadata: {}, aud: 'authenticated' } }));
+  }, { userId });
+  const data = attendanceData();
+  const pupilIds: Record<string, string> = { alba: '22222222-2222-4222-8222-222222222222', brais: '33333333-3333-4333-8333-333333333333', excluded: '44444444-4444-4444-8444-444444444444' };
+  data.students = data.students.map(row => ({ ...row, id: pupilIds[row.id] }));
+  data.attendance = data.attendance.map(row => ({ ...row, student_id: pupilIds[String(row.student_id)] }));
+  const times = ['09:15', '10:05', '10:55', '11:45', '12:10', '12:35', '13:25', '14:15'];
+  data.group_schedules = times.slice(0, -1).map((start, index) => ({ id: String(index), group_id: 'group', weekday: 3, start_time: start, end_time: times[index + 1], academic_year: '2026/27' }));
+  const writes: DataRow[][] = [];
+  await page.route('https://*.supabase.co/**', route => {
+    const request = route.request();
+    const url = new URL(request.url());
+    if (url.pathname === '/auth/v1/user') return route.fulfill({ json: { id: userId, email: 'test@example.invalid', user_metadata: {}, app_metadata: {}, aud: 'authenticated' } });
+    const table = url.pathname.split('/').pop() as keyof typeof data;
+    if (table === 'attendance' && ['POST', 'PATCH'].includes(request.method())) {
+      const body = request.postDataJSON();
+      const rows = (Array.isArray(body) ? body : [body]) as DataRow[];
+      writes.push(rows);
+      const changed = rows.map(row => {
+        const index = data.attendance.findIndex(item => row.id ? item.id === row.id : item.student_id === row.student_id && item.date === row.date);
+        const item = { ...(index >= 0 ? data.attendance[index] : {}), ...row, id: index >= 0 ? data.attendance[index].id : `saved-${row.student_id}-${row.date}` };
+        if (index >= 0) data.attendance[index] = item; else data.attendance.push(item);
+        return item;
+      });
+      return route.fulfill({ json: changed });
+    }
+    return route.fulfill({ json: data[table] || [] });
+  });
+  await page.goto(`${baseURL}/faltas`);
+  await page.getByRole('combobox', { name: 'Grupo', exact: true }).selectOption('group', { timeout: 15000 });
+  const alba = page.getByRole('group', { name: 'Asistencia de Alba P.' });
+  await expect(alba.getByRole('button', { name: 'Retraso', exact: true })).toHaveCount(0);
+  await alba.getByRole('button', { name: 'Parcial', exact: true }).click();
+  await expect(page.getByRole('checkbox')).toHaveCount(7);
+  await page.getByRole('button', { name: 'Gardar tramos' }).click();
+  await expect(page.getByRole('alert')).toHaveText('Selecciona polo menos un tramo.');
+  await page.getByRole('checkbox', { name: /^Tramo 1:/ }).check();
+  await page.getByRole('button', { name: 'Cancelar', exact: true }).click();
+  await expect(alba.getByRole('button', { name: 'Parcial', exact: true })).toHaveAttribute('aria-pressed', 'false');
+  expect(writes).toHaveLength(0);
+  await alba.getByRole('button', { name: 'Parcial', exact: true }).click();
+  for (const n of [1, 4, 7]) await page.getByRole('checkbox', { name: new RegExp(`^Tramo ${n}:`) }).check();
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await mkdir('outputs', { recursive: true });
+  await page.screenshot({ path: 'outputs/partial-attendance-mobile.png' });
+  await page.getByRole('button', { name: 'Gardar tramos' }).click();
+  await page.getByRole('button', { name: 'Gardar asistencia' }).click();
+  await expect.poll(() => writes.length).toBe(1);
+  expect(writes[0][0].status).toBe('Parcial');
+  expect(JSON.parse(String(writes[0][0].partial_slots_json))).toHaveLength(3);
+  await page.reload();
+  await page.getByRole('combobox', { name: 'Grupo', exact: true }).selectOption('group', { timeout: 15000 });
+  await expect(alba.getByRole('button', { name: 'Parcial', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await alba.getByRole('button', { name: 'Parcial', exact: true }).click();
+  for (const n of [1, 4, 7]) await expect(page.getByRole('checkbox', { name: new RegExp(`^Tramo ${n}:`) })).toBeChecked();
+  await page.getByRole('button', { name: 'Cancelar', exact: true }).click();
+  await page.getByRole('button', { name: 'Hoxe', exact: true }).click();
+  await expect(page.getByRole('cell', { name: /Falta parcial: 09:15/ })).toBeVisible();
+  await page.goto(`${baseURL}/alumnado/${pupilIds.alba}?pestana=Asistencia`);
+  await page.locator('.record-card').filter({ has: page.getByRole('button', { name: '2026-12-16', exact: true }) }).getByRole('button', { name: 'Editar rexistro', exact: true }).click();
+  await expect(page.getByRole('combobox', { name: 'Estado', exact: true })).toHaveValue('Parcial');
+  await page.getByRole('button', { name: 'Escoller tramos' }).click();
+  await expect(page.getByRole('checkbox')).toHaveCount(7);
+  await page.getByRole('checkbox', { name: /^Tramo 4:/ }).uncheck();
+  await page.getByRole('button', { name: 'Gardar tramos' }).click();
+  await page.getByRole('button', { name: 'Gardar', exact: true }).click();
+  await expect.poll(() => writes.length).toBe(2);
+  expect(JSON.parse(String(writes[1][0].partial_slots_json))).toHaveLength(2);
+  await page.goto(`${baseURL}/faltas`);
+  await page.getByRole('combobox', { name: 'Grupo', exact: true }).selectOption('group', { timeout: 15000 });
+  await alba.getByRole('button', { name: 'Falta', exact: true }).click();
+  await page.getByRole('button', { name: 'Gardar asistencia' }).click();
+  await expect.poll(() => writes.length).toBe(3);
+  expect(writes[2][0]).toMatchObject({ status: 'Falta', partial_slots_json: '[]' });
+  await page.getByRole('combobox', { name: 'Grupo', exact: true }).selectOption('group', { timeout: 15000 });
+  await alba.getByRole('button', { name: 'Parcial', exact: true }).click();
+  await page.getByRole('button', { name: 'Cancelar', exact: true }).click();
+  await expect(alba.getByRole('button', { name: 'Falta', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: 'Todos presentes' }).click();
+  await page.getByRole('button', { name: 'Gardar asistencia' }).click();
+  await expect.poll(() => writes.length).toBe(4);
+  expect(writes[3].every(row => row.status === 'Presente' && row.partial_slots_json === '[]')).toBe(true);
+});

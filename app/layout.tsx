@@ -6,6 +6,7 @@ import './theme.css';
 import { AppProvider } from '@/components/scola/provider';
 import { PwaSupport } from '@/components/scola/pwa';
 import './gradebook.css';
+import './attendance.css';
 export const viewport = { width: 'device-width', initialScale: 1, themeColor: '#0070c0' };
 export const metadata: Metadata = {
   title: 'Scola · Axenda docente',
